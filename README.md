@@ -4,20 +4,36 @@ A code-first film studio library in Rust, inspired by [BLOODSHOT](https://github
 
 Every frame renders independently on the CPU, so stills, `--set` overrides, and full encodes work headlessly.
 
-## Build the example film to `.mp4`
+## Build a film with `cargo shot`
 
-The workspace defines a custom Cargo target, `x86_64-unknown-rustshot-mp4`. Its linker compiles the film as a host binary, runs it, and writes a playable MP4 as the Cargo artifact.
+`cargo shot` is the zero-config workflow. It materializes the custom MP4 target, uses `cargo-shot` itself as the linker, and writes a playable `.mp4`. A film crate can depend on `rustshot` alone.
 
-Nightly Rust with `rust-src` is required (`rust-toolchain.toml` pins it). `ffmpeg` must be on `PATH`.
+Nightly Rust with `rust-src` is required. This workspace pins `nightly-2026-12-26` in `rust-toolchain.toml`. When the active compiler is stable, `cargo-shot` selects that pinned nightly through rustup. `ffmpeg` must be on `PATH`. Put `cargo-shot` on `PATH` (`cargo install --path crates/cargo-shot` or `cargo build -p cargo-shot`).
+
+```sh
+cargo shot -p relay --release
+cargo shot -p relay --release --out target/relay.mp4
+cargo shot -p relay --still f36 --out target/relay-f36.png
+cargo shot -p relay --set cube_scale=0.9 --out target/relay.mp4
+ffprobe target/relay.mp4
+```
+
+From a standalone crate that only depends on `rustshot`:
+
+```sh
+cargo shot --release --out film.mp4
+```
+
+## Raw custom Cargo target
+
+The workspace still exposes the underlying target for people who want to drive Cargo directly:
 
 ```sh
 cargo build -p relay --release --target x86_64-unknown-rustshot-mp4
 ffprobe target/x86_64-unknown-rustshot-mp4/release/relay.mp4
 ```
 
-The artifact is `target/x86_64-unknown-rustshot-mp4/release/relay.mp4`.
-
-JSON target specs and `build-std` are unstable, which is why this target is nightly-only. Host `cargo test` and `cargo run` stay on the native triple.
+That path uses `targets/x86_64-unknown-rustshot-mp4.json`, `.cargo/config.toml`, and `tools/mp4-linker`. JSON target specs and `build-std` are unstable, which is why the MP4 target is nightly-only. Host `cargo test` and `cargo run` stay on the native triple.
 
 ## Use the library
 

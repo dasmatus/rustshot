@@ -33,7 +33,7 @@ pub use film::{FilmSpec, FnScene, Scene};
 pub use frame::Frame;
 pub use math::{Mat4, Transform, Vec2, Vec3};
 pub use params::{ParamValue, Params};
-pub use runtime::{parse_at, render_still, run_film, Cli};
+pub use runtime::{params_from_set_env, parse_at, parse_set_lines, render_still, run_film, Cli};
 pub use scene3d::{Camera, Instance, Light, Material, Mesh, Vertex, World};
 pub use text::{Face, TextDraw, Typefaces};
 pub use time::{flash, ms, ramp, sample_to_t_ns, secs, t_ns_to_sample, BeatGrid, Fps, Span};

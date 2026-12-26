@@ -1,4 +1,4 @@
-use rustshot::{parse_at, Cli, Fps, ParamValue, Params};
+use rustshot::{parse_at, parse_set_lines, Cli, Fps, ParamValue, Params};
 
 #[test]
 fn parse_set_overrides_and_cli_flags() {
@@ -38,4 +38,11 @@ fn param_value_parses_typed_literals() {
     let mut params = Params::new();
     params.apply_set_flag("title=Relay").expect("set");
     assert_eq!(params.text_or("title", "x").expect("text"), "Relay");
+}
+
+#[test]
+fn rustshot_set_env_parses_newline_assignments() {
+    let params = parse_set_lines("bpm=96\ncube_scale=1.1\n").expect("env params");
+    assert_eq!(params.f64_or("bpm", 120.0).expect("bpm"), 96.0);
+    assert!((params.f32_or("cube_scale", 1.0).expect("scale") - 1.1).abs() < 1.0e-6);
 }

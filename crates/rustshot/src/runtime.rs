@@ -103,6 +103,8 @@ pub fn run_film(scene: &mut dyn Scene) -> Result<()> {
     init_tracing();
     if let Ok(out) = env::var("RUSTSHOT_MP4_OUT") {
         info!(path = %out, "linker requested mp4 artifact");
+        let params = params_from_set_env()?;
+        scene.apply_params(&params)?;
         return render_mp4(scene, out);
     }
 
@@ -133,6 +135,26 @@ pub fn run_film(scene: &mut dyn Scene) -> Result<()> {
 
 pub fn render_still(scene: &mut dyn Scene, t_ns: u64, path: impl AsRef<Path>) -> Result<()> {
     scene.frame(t_ns)?.write_png(path)
+}
+
+/// Parse newline-separated `key=value` assignments from `RUSTSHOT_SET`.
+pub fn params_from_set_env() -> Result<Params> {
+    match env::var("RUSTSHOT_SET") {
+        Ok(raw) => parse_set_lines(&raw),
+        Err(env::VarError::NotPresent) => Ok(Params::new()),
+        Err(err) => Err(Error::params(format!(
+            "RUSTSHOT_SET is not valid UTF-8: {err}"
+        ))),
+    }
+}
+
+pub fn parse_set_lines(raw: &str) -> Result<Params> {
+    let mut params = Params::new();
+    raw.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .try_for_each(|line| params.apply_set_flag(line))?;
+    Ok(params)
 }
 
 pub fn parse_at(spec: &str, fps: Fps) -> Result<u64> {
