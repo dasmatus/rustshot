@@ -1,0 +1,17 @@
+[package]
+name = "rustshot"
+description = "Code-first film studio library: deterministic scenes, picture, and sound on one clock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+fontdue.workspace = true
+miette.workspace = true
+png.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+miette.workspace = true

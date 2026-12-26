@@ -1,0 +1,12 @@
+# Custom MP4 target: nightly JSON specs + std built from source.
+# Host `cargo test` stays on the native triple; pass --target to emit a film.
+[unstable]
+json-target-spec = true
+build-std = ["std"]
+
+[env]
+RUST_TARGET_PATH = { value = "targets", relative = true }
+
+[target.x86_64-unknown-rustshot-mp4]
+linker = "tools/mp4-linker"
+rustflags = ["-Zunstable-options"]

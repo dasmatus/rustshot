@@ -1,0 +1,16 @@
+[package]
+name = "relay"
+description = "Example Rustshot film: kinetic type, a 3D solid, and beat-synced audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "relay"
+path = "src/main.rs"
+
+[dependencies]
+miette.workspace = true
+rustshot.workspace = true
+tracing.workspace = true

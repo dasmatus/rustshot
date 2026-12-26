@@ -1,0 +1,17 @@
+[workspace]
+members = ["crates/rustshot", "films/relay"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://origin.cursor.com/git/dasmatus/tmp-3edc79d3a9c3ce11"
+
+[workspace.dependencies]
+fontdue = "0.9"
+miette = { version = "7", features = ["fancy"] }
+png = "0.17"
+rustshot = { path = "crates/rustshot" }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }

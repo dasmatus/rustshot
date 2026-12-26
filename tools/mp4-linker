@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Cargo linker for the x86_64-unknown-rustshot-mp4 target.
+
+rustc still emits a host-ABI executable. This wrapper links that binary to a
+temporary path, runs it with RUSTSHOT_MP4_OUT set to the `-o` artifact, and
+leaves a playable MP4 where Cargo expects the build product.
+"""
+
+from __future__ import annotations
+
+import os
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+
+def fail(message: str, code: int = 1) -> None:
+    sys.stderr.write(f"rustshot mp4-linker: {message}\n")
+    raise SystemExit(code)
+
+
+def find_output(args: list[str]) -> str | None:
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "-o" and i + 1 < len(args):
+            return args[i + 1]
+        if arg.startswith("-o") and arg != "-o":
+            return arg[2:]
+        i += 1
+    return None
+
+
+def rewrite_output(args: list[str], new_out: str) -> list[str]:
+    rewritten: list[str] = []
+    i = 0
+    replaced = False
+    while i < len(args):
+        arg = args[i]
+        if arg == "-o" and i + 1 < len(args):
+            rewritten.extend(["-o", new_out])
+            i += 2
+            replaced = True
+            continue
+        if arg.startswith("-o") and arg != "-o":
+            rewritten.append("-o" + new_out)
+            i += 1
+            replaced = True
+            continue
+        rewritten.append(arg)
+        i += 1
+    if not replaced:
+        fail("link line is missing -o <artifact>")
+    return rewritten
+
+
+def run(command: list[str], env: dict[str, str] | None = None) -> None:
+    completed = subprocess.run(command, env=env, capture_output=True, text=True)
+    if completed.stdout:
+        sys.stdout.write(completed.stdout)
+    if completed.returncode != 0:
+        stderr = completed.stderr.strip() or "(no stderr)"
+        fail(
+            f"{command[0]} exited with status {completed.returncode}: {stderr}",
+            completed.returncode if completed.returncode > 0 else 1,
+        )
+    if completed.stderr:
+        # Keep successful tool noise off the linker_messages warning path.
+        pass
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    out = find_output(args)
+    cc = os.environ.get("RUSTSHOT_CC", "cc")
+
+    if out is None or not out.endswith(".mp4"):
+        completed = subprocess.run([cc, *args])
+        raise SystemExit(completed.returncode)
+
+    out_path = Path(out)
+    tmp_bin = out_path.with_name(out_path.name + ".filmbin")
+    link_args = rewrite_output(args, str(tmp_bin))
+    run([cc, *link_args])
+
+    if not tmp_bin.is_file():
+        fail(f"host link succeeded but {tmp_bin} is missing")
+    tmp_bin.chmod(tmp_bin.stat().st_mode | stat.S_IXUSR)
+
+    env = os.environ.copy()
+    env["RUSTSHOT_MP4_OUT"] = str(out_path)
+    run([str(tmp_bin)], env=env)
+
+    try:
+        tmp_bin.unlink()
+    except OSError:
+        pass
+
+    if not out_path.is_file():
+        fail(f"film binary exited 0 but did not write {out_path}")
+
+
+if __name__ == "__main__":
+    main()
