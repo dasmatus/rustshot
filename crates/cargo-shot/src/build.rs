@@ -12,7 +12,11 @@ use std::process::Command;
 use tracing::info;
 
 pub fn run_shot(cli: &ShotCli) -> Result<()> {
-    let package = resolve_package(cli.manifest_path.as_deref(), cli.package.as_deref())?;
+    let package = resolve_package(
+        cli.manifest_path.as_deref(),
+        cli.package.as_deref(),
+        cli.bin.as_deref(),
+    )?;
     let target_dir = cli
         .target_dir
         .clone()
@@ -33,6 +37,8 @@ fn render_mp4(cli: &ShotCli, package: &FilmPackage, target_dir: &Path) -> Result
 
     info!(
         package = %package.name,
+        bin = %package.bin,
+        profile,
         target = TARGET_TRIPLE,
         "building film to mp4"
     );
@@ -40,6 +46,7 @@ fn render_mp4(cli: &ShotCli, package: &FilmPackage, target_dir: &Path) -> Result
     let mut command = cargo_command()?;
     command.arg("build");
     command.arg("-p").arg(&package.name);
+    command.arg("--bin").arg(&package.bin);
     if cli.release {
         command.arg("--release");
     }
@@ -77,9 +84,13 @@ fn render_mp4(cli: &ShotCli, package: &FilmPackage, target_dir: &Path) -> Result
         )));
     }
 
-    let delivered = deliver(&artifact, cli.out.as_deref())?;
+    let out = cli
+        .out
+        .clone()
+        .unwrap_or_else(|| target_dir.join(format!("{}.mp4", package.bin)));
+    let delivered = deliver(&artifact, Some(&out))?;
     info!(path = %delivered.display(), "wrote mp4");
-    println!("{}", delivered.display());
+    println!("{}", printable_path(&delivered));
     Ok(())
 }
 
@@ -93,6 +104,7 @@ fn render_still(
     let mut command = cargo_command()?;
     command.arg("build");
     command.arg("-p").arg(&package.name);
+    command.arg("--bin").arg(&package.bin);
     if cli.release {
         command.arg("--release");
     }
@@ -133,12 +145,13 @@ fn render_still(
     });
     run_inherit(&mut film)?;
     info!(path = %out.display(), frame, "wrote still");
-    println!("{}", out.display());
+    println!("{}", printable_path(&out));
     Ok(())
 }
 
 fn deliver(artifact: &Path, out: Option<&Path>) -> Result<PathBuf> {
     match out {
+        Some(path) if paths_match(artifact, path) => Ok(path.to_path_buf()),
         Some(path) => {
             if let Some(parent) = path.parent() {
                 if !parent.as_os_str().is_empty() {
@@ -150,6 +163,24 @@ fn deliver(artifact: &Path, out: Option<&Path>) -> Result<PathBuf> {
         }
         None => Ok(artifact.to_path_buf()),
     }
+}
+
+fn paths_match(left: &Path, right: &Path) -> bool {
+    left == right
+        || left
+            .canonicalize()
+            .ok()
+            .zip(right.canonicalize().ok())
+            .is_some_and(|(left, right)| left == right)
+}
+
+fn printable_path(path: &Path) -> String {
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| path.strip_prefix(cwd).ok().map(Path::to_path_buf))
+        .unwrap_or_else(|| path.to_path_buf())
+        .display()
+        .to_string()
 }
 
 fn normalize_frame(frame: &str) -> String {
