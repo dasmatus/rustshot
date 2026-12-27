@@ -63,6 +63,35 @@ fn assert_playable_mp4(path: &Path, width: u32, height: u32) {
     assert!(duration > 0.1, "expected a non-empty film, got {duration}");
 }
 
+fn assert_stdout_path(output: &std::process::Output, expected: &str) {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.lines().any(|line| line.trim() == expected
+            || line.trim().ends_with(expected)
+            || line
+                .trim()
+                .ends_with(&expected.replace('/', std::path::MAIN_SEPARATOR_STR))),
+        "expected stdout to name {expected}, got {stdout:?}"
+    );
+}
+
+#[test]
+fn cargo_shot_with_no_args_writes_workspace_target_mp4() {
+    let root = workspace_root();
+    let out = root.join("target").join("relay.mp4");
+    let _ = fs::remove_file(&out);
+
+    let output = run(Command::new(cargo_shot()).current_dir(&root).arg("shot"));
+
+    assert_stdout_path(&output, "target/relay.mp4");
+    assert_playable_mp4(&out, 640, 360);
+    assert!(
+        root.join("target/x86_64-unknown-rustshot-mp4/release/relay.mp4")
+            .is_file(),
+        "bare cargo shot should build the release profile"
+    );
+}
+
 #[test]
 fn cargo_shot_builds_workspace_film_to_mp4() {
     let root = workspace_root();
@@ -85,7 +114,45 @@ fn cargo_shot_builds_workspace_film_to_mp4() {
 }
 
 #[test]
+fn cargo_shot_with_no_args_builds_external_crate() {
+    let dir = write_tiny_film();
+    assert!(
+        !dir.join(".cargo").exists() && !dir.join("targets").exists(),
+        "external crate must not ship target setup"
+    );
+
+    let output = run(Command::new(cargo_shot()).current_dir(&dir).arg("shot"));
+    let out = dir.join("target").join("tiny-film.mp4");
+    assert_stdout_path(&output, "target/tiny-film.mp4");
+    assert_playable_mp4(&out, 320, 240);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn cargo_shot_builds_external_crate_without_target_setup() {
+    let dir = write_tiny_film();
+    assert!(
+        !dir.join(".cargo").exists() && !dir.join("targets").exists(),
+        "external crate must not ship target setup"
+    );
+
+    let target_dir = dir.join("target");
+    let out = dir.join("tiny.mp4");
+    run(Command::new(cargo_shot()).current_dir(&dir).args([
+        "shot",
+        "--manifest-path",
+        dir.join("Cargo.toml").to_str().expect("utf8 manifest"),
+        "--target-dir",
+        target_dir.to_str().expect("utf8 target dir"),
+        "--out",
+        out.to_str().expect("utf8 out"),
+    ]));
+
+    assert_playable_mp4(&out, 320, 240);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn write_tiny_film() -> PathBuf {
     let root = workspace_root();
     let dir = std::env::temp_dir().join(format!("cargo-shot-external-{}", stamp()));
     fs::create_dir_all(dir.join("src")).expect("temp crate");
@@ -155,24 +222,5 @@ fn main() {
 "#,
     )
     .expect("main");
-
-    assert!(
-        !dir.join(".cargo").exists() && !dir.join("targets").exists(),
-        "external crate must not ship target setup"
-    );
-
-    let target_dir = dir.join("target");
-    let out = dir.join("tiny.mp4");
-    run(Command::new(cargo_shot()).current_dir(&dir).args([
-        "shot",
-        "--manifest-path",
-        dir.join("Cargo.toml").to_str().expect("utf8 manifest"),
-        "--target-dir",
-        target_dir.to_str().expect("utf8 target dir"),
-        "--out",
-        out.to_str().expect("utf8 out"),
-    ]));
-
-    assert_playable_mp4(&out, 320, 240);
-    let _ = fs::remove_dir_all(&dir);
+    dir
 }

@@ -11,18 +11,23 @@ Every frame renders independently on the CPU, so stills, `--set` overrides, and 
 Nightly Rust with `rust-src` is required. This workspace pins `nightly-2026-12-26` in `rust-toolchain.toml`. When the active compiler is stable, `cargo-shot` selects that pinned nightly through rustup. `ffmpeg` must be on `PATH`. Put `cargo-shot` on `PATH` (`cargo install --path crates/cargo-shot` or `cargo build -p cargo-shot`).
 
 ```sh
-cargo shot -p relay --release
-cargo shot -p relay --release --out target/relay.mp4
-cargo shot -p relay --still f36 --out target/relay-f36.png
-cargo shot -p relay --set cube_scale=0.9 --out target/relay.mp4
+cargo shot
 ffprobe target/relay.mp4
+
+cargo shot -p relay
+cargo shot --dev
+cargo shot --out path/to/film.mp4
+cargo shot --still f36 --out target/relay-f36.png
+cargo shot --set cube_scale=0.9
 ```
 
 From a standalone crate that only depends on `rustshot`:
 
 ```sh
-cargo shot --release --out film.mp4
+cargo shot
 ```
+
+That writes `target/<crate>.mp4`. Pass `--out`, `--dev`, `--still`, or `--set` to override the defaults.
 
 ## Raw custom Cargo target
 

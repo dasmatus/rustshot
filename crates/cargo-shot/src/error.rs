@@ -13,6 +13,12 @@ pub enum Error {
     #[diagnostic(code(cargo_shot::meta))]
     Meta(String),
 
+    #[diagnostic(
+        code(cargo_shot::ambiguous_film),
+        help("pass `-p <pkg>` to choose one, or run `cargo shot` from that crate's directory")
+    )]
+    AmbiguousFilm(String),
+
     #[diagnostic(code(cargo_shot::process))]
     Process {
         program: String,
@@ -34,6 +40,10 @@ impl Error {
         Self::Meta(msg.into())
     }
 
+    pub fn ambiguous_film(msg: impl Into<String>) -> Self {
+        Self::AmbiguousFilm(msg.into())
+    }
+
     pub fn process(
         program: impl Into<String>,
         status: ExitStatus,
@@ -53,6 +63,7 @@ impl Display for Error {
             Self::Cli(msg) => write!(f, "CLI error: {msg}"),
             Self::Io(msg) => write!(f, "I/O error: {msg}"),
             Self::Meta(msg) => write!(f, "package metadata error: {msg}"),
+            Self::AmbiguousFilm(msg) => write!(f, "{msg}"),
             Self::Process {
                 program,
                 status,

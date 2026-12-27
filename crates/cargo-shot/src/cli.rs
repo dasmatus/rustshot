@@ -1,9 +1,10 @@
 use crate::error::{Error, Result};
 use std::path::PathBuf;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ShotCli {
     pub package: Option<String>,
+    pub bin: Option<String>,
     pub release: bool,
     pub out: Option<PathBuf>,
     pub still: Option<String>,
@@ -12,6 +13,23 @@ pub struct ShotCli {
     pub target_dir: Option<PathBuf>,
     pub cargo_args: Vec<String>,
     pub help: bool,
+}
+
+impl Default for ShotCli {
+    fn default() -> Self {
+        Self {
+            package: None,
+            bin: None,
+            release: true,
+            out: None,
+            still: None,
+            sets: Vec::new(),
+            manifest_path: None,
+            target_dir: None,
+            cargo_args: Vec::new(),
+            help: false,
+        }
+    }
 }
 
 impl ShotCli {
@@ -39,7 +57,11 @@ impl ShotCli {
                 "-p" | "--package" => {
                     cli.package = Some(next_value(&mut iter, &arg)?);
                 }
+                "--bin" => {
+                    cli.bin = Some(next_value(&mut iter, "--bin")?);
+                }
                 "--release" | "-r" => cli.release = true,
+                "--dev" | "--debug" => cli.release = false,
                 "--out" => cli.out = Some(PathBuf::from(next_value(&mut iter, "--out")?)),
                 "--still" => cli.still = Some(next_value(&mut iter, "--still")?),
                 "--set" => cli.sets.push(next_value(&mut iter, "--set")?),
@@ -62,6 +84,9 @@ impl ShotCli {
                 }
                 other if other.starts_with("--package=") => {
                     cli.package = Some(other.trim_start_matches("--package=").to_string());
+                }
+                other if other.starts_with("--bin=") => {
+                    cli.bin = Some(other.trim_start_matches("--bin=").to_string());
                 }
                 other if other.starts_with("--manifest-path=") => {
                     cli.manifest_path =
@@ -105,7 +130,6 @@ fn takes_value(flag: &str) -> bool {
             | "-Z"
             | "--color"
             | "--message-format"
-            | "--bin"
             | "--example"
             | "--exclude"
             | "--target-dir"
@@ -118,12 +142,19 @@ pub fn print_help() {
 Build a Rustshot film crate into an MP4.
 
 Usage:
-  cargo shot [-p <pkg>] [--release] [--out <path>] [--still <frame>] [--set key=value]
+  cargo shot
+  cargo shot [-p <pkg>] [--dev] [--out <path>] [--still <frame>] [--set key=value]
+
+Bare `cargo shot` selects the film crate, builds it in release mode, and writes
+target/<bin>.mp4.
 
 Flags:
-  -p, --package <pkg>     Package to build
-  --release               Build with the release profile
+  -p, --package <pkg>     Package to build (auto-detected if omitted)
+  --bin <name>            Binary target to build
+  --release               Build with the release profile (default)
+  --dev, --debug          Build with the debug profile
   --out <path>            Copy the MP4 or still to this path
+                          (default: target/<bin>.mp4)
   --still <frame>         Write a PNG still (fN, N, Nms, or Ns) instead of an MP4
   --set key=value         Typed film parameter override
   --manifest-path <path>  Path to Cargo.toml
