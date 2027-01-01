@@ -56,8 +56,10 @@ pub const NIGHT: u32 = 1200;
 pub const MINUTES: [u32; 8] = [1230, 1245, 1253, 1260, 1268, 1275, 1290, 1320];
 pub const WIPE: u32 = 1320;
 pub const WIPED: u32 = 1425;
-/// The salmon's wake, a quarter at a time.
-pub const WAKE: [u32; 3] = [1350, 1380, 1410];
+/// The caret comes back, as tall as the system.
+pub const CARET_UP: u32 = 1290;
+/// The first of thirteen columns it deletes, one a sixteenth.
+pub const ERASE: u32 = 176;
 pub const ROW: u32 = 1440;
 /// The four cards answer, left to right.
 pub const ANSWER: [u32; 3] = [1530, 1575, 1620];
@@ -75,14 +77,16 @@ pub const NEW: u32 = 1770;
 pub const GATHER: u32 = 2010;
 pub const SEAL: u32 = 2070;
 pub const NAME: u32 = 2085;
+/// The first typed letter of the name, as a sixteenth.
+pub const SIGN: u32 = 278;
 pub const ADDRESS: u32 = 2115;
+/// The caret starts to blink, half a second off and half a second on.
+pub const BLINK: u32 = 2145;
 
 /// Sub-frames to average for blur. High only while something crosses the frame.
 pub fn shutter(f: f32) -> u32 {
     let within = |a: u32, b: u32| f >= a as f32 - 1.0 && f <= b as f32 + 1.0;
-    if within(WIPE, WIPED + 20) {
-        12
-    } else if within(DAWN, DAWN_DONE) || within(GATHER, SEAL + 4) {
+    if within(WIPE, WIPED + 20) || within(DAWN, DAWN_DONE) || within(GATHER, SEAL + 4) {
         8
     } else if LAND.iter().any(|l| within(*l, l + 14))
         || DROP.iter().any(|d| within(*d, d + 10))
@@ -139,13 +143,15 @@ pub fn plan() -> Plan {
         all("again", &AGAIN),
         all("litter", &AGAIN.map(|n| n - 15)),
         all("retry", &RETRY),
-        all("wake", &WAKE),
         all("answer", &ANSWER),
         all("spread", &[750, 780, 810]),
     ]
     .concat();
     cues.extend((0..9).map(|i| cue("backspace", sixteenth(BACKSPACE + i))));
     cues.extend((0..5).map(|i| cue("type", sixteenth(TYPE + i))));
+    cues.extend((0..13).map(|i| cue("erase", sixteenth(ERASE + i))));
+    cues.extend((0..5).map(|i| cue("sign", sixteenth(SIGN + i))));
+    cues.extend((0..4).map(|i| cue("blink", BLINK + i * BEAT)));
     cues.extend(STRAYS.map(|n| cue("stray", sixteenth(n))));
     cues.extend([
         cue("frame up", FRAME_UP),
@@ -162,7 +168,7 @@ pub fn plan() -> Plan {
         cue("address", ADDRESS),
     ]);
     let mut copy = HEADS.to_vec();
-    copy.push(head("LosOS", NAME, NAME + 20, TOTAL));
+    copy.push(head("LosOS", NAME, ADDRESS, TOTAL));
     copy.push(Copy {
         product: true,
         ..head("losos.dasmat.us", ADDRESS, ADDRESS + 20, TOTAL)

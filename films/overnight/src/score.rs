@@ -218,20 +218,20 @@ fn night(dry: &mut Bus, room: &mut Bus, music: &mut Bus) {
         dry.place(&knock(hz * 0.5), at(*minute), 0.2, 0.0);
     }
 
-    // 00:07. The salmon crosses, and the sound crosses with it.
+    // 00:07. One keystroke a column, from right to left.
     dry.place(&boom(midi(D1), 2.6), at(WIPE), 0.85, 0.0);
     dry.place(&kick(midi(D1), 0.6), at(WIPE), 0.6, 0.0);
     room.place(&mallet(midi(62.0), 2.2), at(WIPE), 0.7, 0.0);
     room.place(&mallet(midi(74.0), 1.8), at(WIPE), 0.45, 0.0);
-    for (i, pan) in [-0.8, -0.3, 0.3, 0.8].into_iter().enumerate() {
-        let t = at(WIPE + 16 + i as u32 * 21);
-        room.place_apex(
-            &whoosh(1.1, 0.5, 200.0, 2600.0, 20 + i as u32),
-            0.5,
-            t,
-            1.0,
-            pan,
-        );
+    for k in 0..13 {
+        let (t, pan) = (at(sixteenth(ERASE + k)), 0.8 - k as f32 * 0.13);
+        dry.place(&key(90 + k), t, 1.0, pan);
+        dry.place(&knock(midi(62.0 - k as f32)), t, 0.55, pan);
+    }
+    for (i, pan) in [0.5, -0.5].into_iter().enumerate() {
+        let t = at(WIPE + 24 + i as u32 * 42);
+        let pass = whoosh(1.2, 0.5, 200.0, 2600.0, 20 + i as u32);
+        room.place_apex(&pass, 0.5, t, 0.8, pan);
     }
     music.place(
         &pad(&[50.0, 57.0, 62.0], 2.3, 0.9, 0.5, 220.0, 900.0),
@@ -314,7 +314,8 @@ fn name(dry: &mut Bus, room: &mut Bus, music: &mut Bus) {
     dry.place(&boom(midi(F1), 2.2), at(SEAL), 0.36, 0.0);
     dry.place(&knock(midi(65.0)), at(SEAL), 0.5, 0.0);
     for (i, note) in MOTIF.iter().enumerate() {
-        let t = at(NAME) + i as f64 * 0.125;
+        let t = at(sixteenth(SIGN + i as u32));
+        dry.place(&key(110 + i as u32), t, 0.5, 0.0);
         room.place(
             &mallet(midi(*note), if i == 4 { 2.0 } else { 0.7 }),
             t,
