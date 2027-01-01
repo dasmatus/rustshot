@@ -30,5 +30,5 @@ Backups, a finished 1.0, a signed system, or that a reboot always removes an int
 
 - The 31 words counted by `--check` are the headlines and the name. Labels on tiles,
   such as tool names and file names, are props and are not counted.
-- The teal, coral and near-black palette and the salmon are LosOS's own.
+- The teal, coral and near-black palette is LosOS's own.
 - Four kept paths are shown; the system keeps more.

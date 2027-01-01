@@ -33,5 +33,5 @@ SOFTWARE.
 
 ## Film assets
 
-The fonts and the photograph in `films/overnight/assets` have their own terms. See
+The fonts in `films/overnight/assets` have their own licences. See
 `films/overnight/CREDITS.md`.

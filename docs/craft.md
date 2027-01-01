@@ -2,7 +2,7 @@
 
 These rules come from [cinetic](https://github.com/Leonxlnx/cinetic), a skill for
 making finished films from code. Rustshot holds them as types and checks, so a film can
-use them without a browser. `films/overnight` uses all of them.
+use them without a browser. `films/overnight` is a worked example.
 
 ## One timeline
 

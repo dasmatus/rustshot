@@ -2,18 +2,14 @@
 
 use crate::timeline::*;
 use rustshot::draw::Rect;
-use rustshot::motion::{hit_pulse, hit_pulse_with, lmix, mix, prog, rand, Ease};
-use rustshot::{
-    Affine, Canvas, Color, Frame, Lettering, Picture, Raster, Result, Shot, Type, Vec2,
-};
+use rustshot::motion::{hit_pulse, hit_pulse_with, lmix, mix, prog, Ease};
+use rustshot::{Affine, Canvas, Color, Frame, Lettering, Raster, Result, Shot, Type, Vec2};
 
-/// Fonts and photographs.
+/// The two typefaces.
 #[derive(Clone)]
 pub struct Art {
     sans: Lettering,
     mono: Lettering,
-    swimmer: Picture,
-    mark: Picture,
 }
 
 impl Art {
@@ -21,8 +17,6 @@ impl Art {
         Ok(Self {
             sans: Lettering::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf"))?,
             mono: Lettering::from_bytes(include_bytes!("../assets/JetBrainsMono-Medium.ttf"))?,
-            swimmer: Picture::from_png(include_bytes!("../assets/coho.png"))?,
-            mark: Picture::from_png(include_bytes!("../assets/salmon.png"))?,
         })
     }
 }
@@ -118,7 +112,6 @@ fn scene(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32) {
     if f >= 680.0 && f < SEAL as f32 {
         wall(art, theme, c, f);
     }
-    swimmer(art, c, f);
     clock(art, theme, c, f);
     heads(art, theme, c, f);
     if f >= SEAL as f32 {
@@ -133,20 +126,13 @@ fn swell(x: f32, f: f32, k: f32) -> f32 {
 }
 
 fn water(theme: &Theme, c: &mut Canvas<'_>, f: f32) {
-    let nose = nose(f);
     for k in 0..15 {
         let k = k as f32;
         let rest = (k + 0.5) * 72.0;
         c.graph(
             1.6,
             theme.water,
-            |x| {
-                let y = rest + swell(x, f, k);
-                // The water parts around the salmon.
-                let (dx, dy) = ((x - (nose - 430.0)) / 400.0, y - SWIM_Y);
-                let push = 95.0 * (-dx * dx).exp() * (-dy.abs() / 190.0).exp();
-                y + push * (dy / 30.0).tanh()
-            },
+            |x| rest + swell(x, f, k),
             |x| {
                 let a = 0.5 + 0.5 * (x * 0.0042 + k * 2.1 - f * 0.007).sin();
                 0.1 + 0.5 * a * a
@@ -551,18 +537,12 @@ fn between(a: Rect, b: Rect, t: f32) -> Rect {
     )
 }
 
-/// Where piece `i` of the salmon ends up in the lockup.
-fn piece(i: usize) -> Rect {
-    let (w, h) = (MARK.w / COLS as f32, MARK.h / ROWS as f32);
-    Rect::new(
-        MARK.x + (i % COLS) as f32 * w,
-        MARK.y + (i / COLS) as f32 * h,
-        w,
-        h,
-    )
+/// The end card's name: left edge, baseline and size. With its caret it is centred.
+fn sign(art: &Art) -> (f32, f32, f32) {
+    let (px, y) = (270.0, 600.0);
+    let end = caret(art, "LosOS", px, 0.0, y);
+    (960.0 - (end.x + end.w) * 0.5, y, px)
 }
-
-const MARK: Rect = Rect::new(640.0, 190.0, 640.0, 397.4);
 
 fn wall(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32) {
     let day = prog(f, WALL as f32, NIGHT as f32, Ease::LINEAR);
@@ -571,12 +551,39 @@ fn wall(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32) {
     let zoom = Shot::new(mid, mid, 1.0).breath(day * calm, 0.03);
     let mut c = c.group(zoom.to_affine(), 1.0);
     for i in 0..COLS * ROWS {
-        if let Some(slot) = KEPT.iter().position(|k| k.0 == i) {
-            kept(art, theme, &mut c, f, slot);
-        } else {
+        if KEPT.iter().all(|k| k.0 != i) {
             part(art, theme, &mut c, f, i);
         }
     }
+    eraser(theme, &mut c, f);
+    for slot in 0..KEPT.len() {
+        kept(art, theme, &mut c, f, slot);
+    }
+}
+
+/// How much of column `col` is deleted, from 0 to 1.
+fn deleted(f: f32, col: usize) -> f32 {
+    let at = sixteenth(ERASE + (COLS - 1 - col) as u32) as f32;
+    prog(f, at - 1.0, at + 5.0, Ease::OUT_SOFT)
+}
+
+/// The caret, as tall as the system, backspacing it from the right.
+fn eraser(theme: &Theme, c: &mut Canvas<'_>, f: f32) {
+    let on = prog(
+        f,
+        CARET_UP as f32 - 1.0,
+        CARET_UP as f32 + 14.0,
+        Ease::OUT_SOFT,
+    );
+    let off = prog(f, WIPED as f32, WIPED as f32 + 12.0, Ease::EXIT);
+    let tall = (ROWS as f32 * PITCH - PITCH + TILE) * on * (1.0 - off);
+    if tall < 1.0 {
+        return;
+    }
+    let left = COLS as f32 - (0..COLS).map(|col| deleted(f, col)).sum::<f32>();
+    let middle = WALL_Y + ((ROWS - 1) as f32 * PITCH + TILE) * 0.5;
+    let bar = Rect::new(WALL_X + left * PITCH, middle - tall * 0.5, 48.0, tall);
+    c.round_rect(bar, 12.0_f32.min(tall * 0.5), theme.keep);
 }
 
 /// How far tile `i` is from the seed, in tiles.
@@ -607,14 +614,13 @@ fn part(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, i: usize) {
         prog(f, born, born + 24.0, Ease::OUT_SOFT)
     };
 
-    // The salmon takes it.
-    let wash = if f < DAWN as f32 {
-        let wake = nose(f) - 90.0 - center.x;
-        (wake / 330.0).clamp(0.0, 1.0)
+    // At 00:07 the caret deletes its column.
+    let gone = if f < DAWN as f32 {
+        deleted(f, i % COLS)
     } else {
         0.0
     };
-    if p <= 0.0 || wash >= 1.0 {
+    if p <= 0.0 || gone >= 1.0 {
         return;
     }
 
@@ -646,13 +652,9 @@ fn part(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, i: usize) {
     };
     let hit = stray.map_or(0.0, |k| hit_pulse((f - sixteenth(STRAYS[k]) as f32) / 60.0));
 
-    let away = wash * wash;
-    let size = (0.5 + 0.5 * p) * (1.0 - 0.75 * away) * (1.0 + 0.07 * hit);
-    let spin = (rand(i as u32 + 7) - 0.5) * 2.6 * away;
-    let drift = Vec2::new(230.0 * away, (rand(i as u32 + 99) - 0.5) * 190.0 * away);
-    let gather = gathered(f, i);
-    let xf =
-        Affine::translate(drift.x, drift.y).then(Affine::about(center, size * turn, size, spin));
+    let size = (0.5 + 0.5 * p) * (1.0 - 0.4 * gone) * (1.0 + 0.07 * hit);
+    let gather = gathered(art, f, i);
+    let xf = Affine::about(center, size * turn, size, 0.0);
     let quiet = mix(
         1.0,
         0.5,
@@ -664,7 +666,7 @@ fn part(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, i: usize) {
         1.0
     };
     let fade = prog(f, born, born + 10.0, Ease::LINEAR).max(if p >= 1.0 { 1.0 } else { 0.0 });
-    let mut c = c.group(xf, fade * quiet * (1.0 - away));
+    let mut c = c.group(xf, fade * quiet * (1.0 - gone));
 
     let rect = gather.map_or(home, |g| between(home, g.0, g.1));
     let mut fill = theme.tile.mix(theme.bad, found);
@@ -672,8 +674,9 @@ fn part(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, i: usize) {
         fill = theme.keep.mix(fill, prog(f, 730.0, 765.0, Ease::SMOOTH));
     }
     let solid = gather.map_or(1.0, |g| 1.0 - prog(g.1, 0.25, 0.7, Ease::LINEAR));
-    block(&mut c, rect, fill, theme.edge.mix(theme.bad, found), solid);
-    reveal(art, &mut c, gather, rect, i);
+    let teal = 1.0 - solid;
+    let edge = theme.edge.mix(theme.bad, found).mix(theme.keep, teal);
+    block(&mut c, rect, fill.mix(theme.keep, teal), edge);
     if solid > 0.0 {
         let color = theme.label.mix(theme.on_keep, found);
         small_label(
@@ -690,43 +693,23 @@ fn part(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, i: usize) {
 /// Gathers speed and arrives on the hit.
 pub const CLOSE: Ease = Ease::bezier(0.6, 0.0, 0.7, 1.0);
 
-/// Progress of tile `i` into the mark: its place there and how far it has come.
-fn gathered(f: f32, i: usize) -> Option<(Rect, f32)> {
+/// Progress of tile `i` into the last caret: where that is and how far it has come.
+fn gathered(art: &Art, f: f32, i: usize) -> Option<(Rect, f32)> {
     let from = GATHER as f32;
     (f >= from).then(|| {
         let late = reach(i, SEED) * 1.3;
-        (piece(i), prog(f, from + late, SEAL as f32, CLOSE))
+        let (x, y, px) = sign(art);
+        (
+            caret(art, "", px, x, y),
+            prog(f, from + late, SEAL as f32, CLOSE),
+        )
     })
 }
 
-fn block(c: &mut Canvas<'_>, rect: Rect, fill: Color, edge: Color, alpha: f32) {
-    if alpha <= 0.0 {
-        return;
-    }
-    let mut c = c.group(Affine::IDENTITY, alpha);
+fn block(c: &mut Canvas<'_>, rect: Rect, fill: Color, edge: Color) {
     let radius = 14.0_f32.min(rect.w * 0.12);
     c.round_rect(rect, radius, fill);
     c.round_rect_ring(rect, radius, 2.0, edge);
-}
-
-/// The part of the salmon behind tile `i`.
-fn reveal(art: &Art, c: &mut Canvas<'_>, gather: Option<(Rect, f32)>, rect: Rect, i: usize) {
-    let Some((_, p)) = gather else {
-        return;
-    };
-    let show = prog(p, 0.2, 0.6, Ease::LINEAR);
-    let (w, h) = (
-        art.mark.width() / COLS as f32,
-        art.mark.height() / ROWS as f32,
-    );
-    let (x, y) = ((i % COLS) as f32 * w, (i / COLS) as f32 * h);
-    // Once they meet, each piece runs a little under the next, so no seam shows.
-    let lap = prog(p, 0.9, 0.97, Ease::LINEAR) * 1.5;
-    let wide = (w + lap).min(art.mark.width() - x);
-    let tall = (h + lap).min(art.mark.height() - y);
-    let dst = Rect::new(rect.x, rect.y, rect.w * wide / w, rect.h * tall / h);
-    c.group(Affine::IDENTITY, show)
-        .picture(&art.mark, Rect::new(x, y, wide, tall), dst);
 }
 
 fn small_label(art: &Art, c: &mut Canvas<'_>, rect: Rect, text: &str, px: f32, color: Color) {
@@ -757,13 +740,13 @@ fn kept(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, slot: usize) {
     let lit_at = KEEP[slot] as f32;
     let lit = prog(f, lit_at - 1.0, lit_at + 5.0, Ease::OUT_SOFT);
 
-    // After the salmon has passed, the four step forward. They go back at dawn.
+    // Once the rest is deleted, the four step forward. They go back at dawn.
     let card = Rect::new(MARGIN + slot as f32 * 438.0, 540.0, 406.0, 290.0);
     let late = slot as f32 * 5.0;
     let out = prog(f, ROW as f32 + late, ROW as f32 + 38.0 + late, Ease::GLIDE);
     let back = prog(f, REBUILD as f32 - 8.0, REBUILD as f32 + 32.0, Ease::GLIDE);
     let open = out * (1.0 - back);
-    let gather = gathered(f, i);
+    let gather = gathered(art, f, i);
     let mut rect = between(home, card, open);
     if let Some((place, t)) = gather {
         rect = between(rect, place, t);
@@ -783,8 +766,7 @@ fn kept(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, slot: usize) {
 
     let solid = gather.map_or(1.0, |g| 1.0 - prog(g.1, 0.25, 0.7, Ease::LINEAR));
     let fill = theme.tile.mix(theme.keep, lit);
-    block(&mut c, rect, fill, theme.edge.mix(theme.keep, lit), solid);
-    reveal(art, &mut c, gather, rect, i);
+    block(&mut c, rect, fill, theme.edge.mix(theme.keep, lit));
 
     // The name grows out of the tile's small label into the card's title.
     let px = lmix(28.0, 68.0, open) * (rect.w / TILE).min(1.0);
@@ -822,55 +804,6 @@ fn kept(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32, slot: usize) {
             color: theme.on_keep,
         },
     );
-}
-
-// ---------------------------------------------------------------- the salmon
-
-const SWIM_Y: f32 = 720.0;
-const SWIM_W: f32 = 900.0;
-
-/// Where the salmon's nose is. Far off to the left until the wipe.
-fn nose(f: f32) -> f32 {
-    let u = (f - WIPE as f32) / (WIPED - WIPE) as f32;
-    if f < WIPE as f32 - 40.0 {
-        -4000.0
-    } else {
-        // A steady swim with a slight surge in the middle.
-        let surge = (std::f32::consts::TAU * u.clamp(0.0, 1.0)).sin() * -0.045;
-        mix(0.0, 1920.0 + SWIM_W + 120.0, u + surge)
-    }
-}
-
-/// The photo drawn in upright strips: the further back a strip, the more the
-/// beat of the tail squeezes and shifts it. The method is the LosOS site's.
-fn swimmer(art: &Art, c: &mut Canvas<'_>, f: f32) {
-    let nose = nose(f);
-    if nose <= 0.0 || nose - SWIM_W > 1920.0 {
-        return;
-    }
-    const STRIP: f32 = 10.0;
-    let (w, h) = (art.swimmer.width(), art.swimmer.height());
-    let k = SWIM_W / w;
-    let top = SWIM_Y - h * k * 0.5 + 16.0 * (f * 0.045).sin();
-    let mut right = nose;
-    let mut from = w - STRIP;
-    while from > -STRIP {
-        let start = from.max(0.0);
-        let tail = (1.0 - start / (w * 0.72)).clamp(0.0, 1.0);
-        let beat = (f * 0.3 - tail * 2.6).sin();
-        let wide = STRIP * (1.0 - tail * 0.34 * beat.abs());
-        right -= wide * k;
-        // Each strip runs under the one before it, so no seam shows.
-        let crop = Rect::new(start, 0.0, (STRIP + 2.0).min(w - start), h);
-        let dst = Rect::new(
-            right,
-            top + tail * beat * 26.0 * k,
-            crop.w * wide / STRIP * k,
-            h * k,
-        );
-        c.picture(&art.swimmer, crop, dst);
-        from -= STRIP;
-    }
 }
 
 // ---------------------------------------------------------------- the clock
@@ -973,33 +906,33 @@ fn lockup(art: &Art, theme: &Theme, c: &mut Canvas<'_>, f: f32) {
     let drift = prog(f, SEAL as f32, TOTAL as f32, Ease::LINEAR);
     let mut c = c.group(push.breath(drift, 0.045).to_affine(), 1.0);
 
-    let hit = 1.0 + 0.035 * hit_pulse((f - SEAL as f32) / 60.0);
-    let heart = Vec2::new(MARK.x + MARK.w * 0.5, MARK.y + MARK.h * 0.5);
-    let all = Rect::new(0.0, 0.0, art.mark.width(), art.mark.height());
-    c.group(Affine::about(heart, hit, hit, 0.0), 1.0)
-        .picture(&art.mark, all, MARK);
+    let whole = f.round();
+    let (x, y, px) = sign(art);
+    let typed = (0..5)
+        .filter(|k| whole >= sixteenth(SIGN + k) as f32)
+        .count();
+    let text = &"LosOS"[..typed];
+    c.text(text, x, y, name_style(art, theme, px));
+    let since = (whole - BLINK as f32) / BEAT as f32;
+    if since < 0.0 || since as u32 % 2 == 1 {
+        let bar = caret(art, text, px, x, y);
+        let heart = Vec2::new(bar.x + bar.w * 0.5, bar.y + bar.h * 0.5);
+        let hit = 1.0 + 0.08 * hit_pulse((f - SEAL as f32) / 60.0);
+        c.group(Affine::about(heart, hit, hit, 0.0), 1.0)
+            .round_rect(bar, 14.0, theme.keep);
+    }
 
-    let mut centered = |face: &Lettering, text: &str, px: f32, y: f32, at: u32, color: Color| {
-        let tracking = if px > 100.0 { TIGHT } else { -0.01 };
-        let x = 960.0 - face.width(text, px, tracking) * 0.5;
-        let p = prog(f, at as f32, at as f32 + 28.0, Ease::OUT_SOFT);
-        let fade = prog(f, at as f32, at as f32 + 10.0, Ease::LINEAR);
-        let style = Type {
-            face,
-            px,
-            tracking,
-            color,
-        };
-        c.group(Affine::translate(0.0, 40.0 * (1.0 - p)), fade)
-            .text(text, x, y, style);
+    let (address, px) = ("losos.dasmat.us", 60.0);
+    let wide = art.sans.width(address, px, -0.01);
+    let at = ADDRESS as f32;
+    let p = prog(f, at, at + 28.0, Ease::OUT_SOFT);
+    let fade = prog(f, at, at + 10.0, Ease::LINEAR);
+    let style = Type {
+        face: &art.sans,
+        px,
+        tracking: -0.01,
+        color: theme.keep,
     };
-    centered(&art.sans, "LosOS", 190.0, 800.0, NAME, theme.ink);
-    centered(
-        &art.sans,
-        "losos.dasmat.us",
-        56.0,
-        910.0,
-        ADDRESS,
-        theme.keep,
-    );
+    c.group(Affine::translate(0.0, 40.0 * (1.0 - p)), fade)
+        .text(address, 960.0 - wide * 0.5, y + 130.0, style);
 }
