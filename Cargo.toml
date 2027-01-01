@@ -1,6 +1,10 @@
 [workspace]
-members = ["crates/rustshot", "crates/cargo-shot", "films/relay"]
+members = ["crates/rustshot", "crates/cargo-shot", "films/overnight", "films/relay"]
 resolver = "2"
+
+# What `cargo shot` renders from the workspace root.
+[workspace.metadata.rustshot]
+default-film = "relay"
 
 [workspace.package]
 version = "0.1.0"
@@ -17,3 +21,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+ttf-parser = "0.25"

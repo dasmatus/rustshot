@@ -104,6 +104,20 @@ resolver = \"2\"
     assert!(stderr.contains("beta"), "{stderr}");
     assert!(stderr.contains("-p"), "{stderr}");
 
+    // A default that is not a film here is an error, not a silent fallback.
+    let manifest = dir.join("Cargo.toml");
+    let mut text = fs::read_to_string(&manifest).expect("manifest");
+    text.push_str("\n[workspace.metadata.rustshot]\ndefault-film = \"gamma\"\n");
+    fs::write(&manifest, text).expect("manifest");
+    let output = cargo_shot()
+        .current_dir(&dir)
+        .args(["shot"])
+        .output()
+        .expect("spawn cargo-shot");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("gamma"), "{stderr}");
+
     let _ = fs::remove_dir_all(&dir);
 }
 

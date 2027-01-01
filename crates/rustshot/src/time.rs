@@ -62,10 +62,18 @@ impl Fps {
         numer.div_ceil(denom) as u64
     }
 
+    /// Fractional frame at `t_ns`, for motion that moves between frames.
+    pub fn frame_at(self, t_ns: u64) -> f32 {
+        (t_ns as f64 * f64::from(self.numer) / f64::from(self.denom) / NS_PER_S as f64) as f32
+    }
+
+    /// The frame showing at `t_ns`: the last one whose [`Self::t_ns`] is not
+    /// after it. Timestamps are rounded down, so a plain division would put the
+    /// start of many frames in the frame before.
     pub fn frame_index(self, t_ns: u64) -> u64 {
-        let numer = u128::from(t_ns) * u128::from(self.numer);
+        let numer = (u128::from(t_ns) + 1) * u128::from(self.numer);
         let denom = u128::from(NS_PER_S) * u128::from(self.denom);
-        (numer / denom) as u64
+        (numer.div_ceil(denom) - 1) as u64
     }
 }
 

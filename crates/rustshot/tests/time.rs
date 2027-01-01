@@ -36,3 +36,20 @@ fn beat_sample_matches_sample_rate() {
     assert_eq!(grid.beat_sample(1, 48_000), 24_000);
     assert_eq!(grid.beat_sample(3, 48_000), 72_000);
 }
+
+#[test]
+fn a_frame_starts_at_its_own_timestamp() {
+    for fps in [
+        Fps::new(24).expect("fps"),
+        Fps::new(60).expect("fps"),
+        Fps::rational(30_000, 1001).expect("fps"),
+    ] {
+        for index in 0..5_000 {
+            let start = fps.t_ns(index);
+            assert_eq!(fps.frame_index(start), index);
+            if index > 0 {
+                assert_eq!(fps.frame_index(start - 1), index - 1);
+            }
+        }
+    }
+}

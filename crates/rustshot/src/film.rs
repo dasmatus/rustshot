@@ -2,6 +2,7 @@ use crate::audio::AudioBuffer;
 use crate::error::{Error, Result};
 use crate::frame::Frame;
 use crate::params::Params;
+use crate::plan::Plan;
 use crate::time::Fps;
 
 /// Canvas, clock, and duration for a film.
@@ -54,6 +55,23 @@ pub trait Scene {
     fn frame(&mut self, t_ns: u64) -> Result<Frame>;
 
     fn soundtrack(&mut self) -> Result<AudioBuffer>;
+
+    /// An independent copy for another render thread. It must draw the same
+    /// pixels for the same `t_ns`. `None` renders on one thread.
+    fn fork(&self) -> Option<Box<dyn Scene + Send>> {
+        None
+    }
+
+    /// Instants to average for motion blur around `t_ns`. Ask for more only while
+    /// something moves over 12 px a frame, about one per 3 px of travel.
+    fn shutter_samples(&self, _t_ns: u64) -> u32 {
+        1
+    }
+
+    /// Acts, cues, and copy for `--check`.
+    fn plan(&self) -> Option<Plan> {
+        None
+    }
 }
 
 /// Wrap a pure `t_ns -> Frame` function as a silent scene.

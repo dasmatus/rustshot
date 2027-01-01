@@ -2,6 +2,8 @@
 
 A code-first film studio library in Rust, inspired by [BLOODSHOT](https://github.com/anomalyco/bloodshot). A film is a `Scene`: a pure function from a `u64` nanosecond timestamp to a `Frame`, with procedural audio on the same `BeatGrid` clock.
 
+Two films ship with it: `relay`, and `overnight`, a launch film about LosOS.
+
 Every frame renders independently on the CPU, so stills, `--set` overrides, and full encodes work headlessly.
 
 ## Build a film with `cargo shot`
@@ -14,11 +16,18 @@ Nightly Rust with `rust-src` is required. This workspace pins `nightly-2026-12-2
 cargo shot
 ffprobe target/relay.mp4
 
-cargo shot -p relay
+cargo shot -p overnight
 cargo shot --dev
 cargo shot --out path/to/film.mp4
 cargo shot --still f36 --out target/relay-f36.png
 cargo shot --set cube_scale=0.9
+```
+
+With several films in a workspace, `cargo shot` renders the one you name with `-p`, the one whose directory you are in, or the default from the workspace manifest:
+
+```toml
+[workspace.metadata.rustshot]
+default-film = "relay"
 ```
 
 From a standalone crate that only depends on `rustshot`:
@@ -61,7 +70,20 @@ cargo run -p relay -- --still target/relay-hit.png --at f36 --set cube_scale=0.9
 cargo run -p relay -- --render target/relay.mp4
 ```
 
+Previews work on any film. `--check` judges a film that returns a `Plan`:
+
+```sh
+cargo run --release -p overnight -- --check
+cargo run --release -p overnight -- --sheet target/sheet.png --step f30
+cargo run --release -p overnight -- --audio target/overnight.wav
+cargo run --release -p overnight -- --range f1440..f1560 --draft --render target/wipe.mp4
+```
+
 `--set key=value` applies typed parameter overrides without changing the film source.
+
+## Craft
+
+The library includes easings and springs, an anchored camera, kerned text, motion blur, a synthesiser, loudness mastering, and checks for timing and rendered frames. [docs/craft.md](docs/craft.md) says when to use each. Much of it is ported from [cinetic](https://github.com/Leonxlnx/cinetic); see [NOTICE.md](NOTICE.md).
 
 ## Develop
 

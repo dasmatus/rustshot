@@ -23,6 +23,24 @@ impl AudioBuffer {
         })
     }
 
+    /// Wrap interleaved stereo samples.
+    pub fn from_samples(sample_rate: u32, samples: Vec<f32>) -> Result<Self> {
+        if sample_rate == 0 {
+            return Err(Error::audio("sample rate must be non-zero"));
+        }
+        if samples.len() % 2 != 0 {
+            return Err(Error::audio("stereo audio needs an even sample count"));
+        }
+        Ok(Self {
+            sample_rate,
+            samples,
+        })
+    }
+
+    pub fn samples_mut(&mut self) -> &mut [f32] {
+        &mut self.samples
+    }
+
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
