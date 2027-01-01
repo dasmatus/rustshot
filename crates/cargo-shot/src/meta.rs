@@ -11,6 +11,17 @@ struct Metadata {
     packages: Vec<Package>,
     workspace_root: PathBuf,
     target_directory: PathBuf,
+    /// The `[workspace.metadata]` table.
+    #[serde(default, rename = "metadata")]
+    custom: serde_json::Value,
+}
+
+impl Metadata {
+    /// The film to render when nothing else picks one:
+    /// `[workspace.metadata.rustshot] default-film = "name"`.
+    fn default_film(&self) -> Option<&str> {
+        self.custom.get("rustshot")?.get("default-film")?.as_str()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,6 +112,18 @@ fn select_default_package<'a>(
             .unwrap_or(false)
     }) {
         return Ok(pkg);
+    }
+
+    if let Some(name) = metadata.default_film() {
+        return films
+            .iter()
+            .copied()
+            .find(|pkg| pkg.name == name)
+            .ok_or_else(|| {
+                Error::meta(format!(
+                    "default-film `{name}` is not a film crate in this workspace"
+                ))
+            });
     }
 
     match films {

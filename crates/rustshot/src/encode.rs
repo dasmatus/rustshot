@@ -1,6 +1,9 @@
 use crate::error::{Error, Result};
 use crate::film::Scene;
+use crate::plan::Finding;
 use crate::process::run_checked;
+use crate::qa::Watch;
+use crate::render::{each_frame, RenderOptions};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,8 +12,19 @@ use tracing::info;
 
 /// Render every frame and mux picture with the soundtrack into `out_path`.
 pub fn render_mp4(scene: &mut dyn Scene, out_path: impl AsRef<Path>) -> Result<()> {
+    render_mp4_with(scene, out_path, &RenderOptions::default()).map(|_| ())
+}
+
+/// [`render_mp4`] for a range or a draft. Returns what the pixel checks found.
+pub fn render_mp4_with(
+    scene: &mut dyn Scene,
+    out_path: impl AsRef<Path>,
+    options: &RenderOptions,
+) -> Result<Vec<Finding>> {
     let spec = scene.spec().clone();
     spec.validate()?;
+    let range = options.range(spec.frame_count())?;
+    let seconds = |frame: u64| format!("{:.6}", spec.fps.t_ns(frame) as f64 / 1e9);
     let out_path = out_path.as_ref();
     if let Some(parent) = out_path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -31,7 +45,7 @@ pub fn render_mp4(scene: &mut dyn Scene, out_path: impl AsRef<Path>) -> Result<(
 
     info!(
         title = %spec.title,
-        frames = spec.frame_count(),
+        frames = range.end - range.start,
         width = spec.width,
         height = spec.height,
         "encoding mp4"
@@ -53,17 +67,38 @@ pub fn render_mp4(scene: &mut dyn Scene, out_path: impl AsRef<Path>) -> Result<(
         &format!("{}/{}", spec.fps.numer(), spec.fps.denom()),
         "-i",
         "-",
+        "-ss",
+        &seconds(range.start),
         "-i",
     ]);
     ffmpeg.arg(&wav_path);
+    // Say which matrix the picture uses. Left alone, ffmpeg converts with BT.601
+    // and tags nothing, and players shift the colours.
     ffmpeg.args([
+        "-vf",
+        "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int",
         "-c:v",
         "libx264",
+        "-preset",
+        if options.draft { "ultrafast" } else { "slow" },
+        "-crf",
+        if options.draft { "24" } else { "14" },
         "-pix_fmt",
         "yuv420p",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "bt709",
+        "-colorspace",
+        "bt709",
+        "-color_range",
+        "tv",
         "-c:a",
         "aac",
-        "-shortest",
+        "-b:a",
+        "256k",
+        "-t",
+        &seconds(range.end - range.start),
         "-movflags",
         "+faststart",
     ]);
@@ -75,14 +110,14 @@ pub fn render_mp4(scene: &mut dyn Scene, out_path: impl AsRef<Path>) -> Result<(
     let mut child = ffmpeg
         .spawn()
         .map_err(|err| Error::io(format!("failed to spawn ffmpeg: {err}")))?;
-    {
-        let stdin = child
+    let mut watch = Watch::new();
+    let rendered = {
+        // Dropping stdin at the end of this block tells ffmpeg the film is over.
+        let mut stdin = child
             .stdin
-            .as_mut()
+            .take()
             .ok_or_else(|| Error::io("ffmpeg stdin was not piped"))?;
-        (0..spec.frame_count()).try_for_each(|index| {
-            let t_ns = spec.fps.t_ns(index);
-            let frame = scene.frame(t_ns)?;
+        each_frame(scene, range, options.draft, |index, frame| {
             if frame.width() != spec.width || frame.height() != spec.height {
                 return Err(Error::render(format!(
                     "frame {index} is {}x{}, expected {}x{}",
@@ -92,10 +127,11 @@ pub fn render_mp4(scene: &mut dyn Scene, out_path: impl AsRef<Path>) -> Result<(
                     spec.height
                 )));
             }
+            watch.see(index, &frame)?;
             stdin.write_all(frame.pixels())?;
             Ok(())
-        })?;
-    }
+        })
+    };
 
     let output = child
         .wait_with_output()
@@ -105,13 +141,15 @@ pub fn render_mp4(scene: &mut dyn Scene, out_path: impl AsRef<Path>) -> Result<(
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(Error::process("ffmpeg", output.status, stderr));
     }
+    rendered?;
     if !out_path.is_file() {
         return Err(Error::io(format!(
             "ffmpeg reported success but {} is missing",
             out_path.display()
         )));
     }
-    Ok(())
+    let fps = spec.fps.numer().div_ceil(spec.fps.denom());
+    Ok(watch.report(fps, scene.plan().as_ref()))
 }
 
 pub fn probe_ffmpeg() -> Result<()> {
